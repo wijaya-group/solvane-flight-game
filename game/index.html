@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" href="data:,">
+<title>SOLVANE — Cloudpost of the Sunlit Isles</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #7ec8e8;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD: dark glass chips at the edges, centre stays open for flying ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; color: #fff; }
+  .chip { background: rgba(8, 32, 48, 0.62); border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 10px; backdrop-filter: blur(3px); box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
+  .label { font-size: 10px; letter-spacing: 0.14em; color: #bfe9ff; opacity: 0.9; }
+
+  #route-strip { position: absolute; top: 12px; left: 12px; padding: 10px 14px; max-width: 430px; }
+  #route-name { font-size: 17px; font-weight: 800; letter-spacing: 0.04em; color: #ffd76a; }
+  #route-next { font-size: 14px; font-weight: 700; margin-top: 2px; color: #fff; }
+  #deliveries { margin-top: 7px; font-size: 12px; line-height: 1.55; }
+  #deliveries .delivery em { color: #bfe9ff; font-style: normal; opacity: 0.85; }
+  #deliveries .delivery.done { color: #8dff9e; }
+  #deliveries .tick { font-weight: 800; }
+
+  #score-box { position: absolute; top: 12px; right: 12px; padding: 10px 14px; text-align: right; min-width: 190px; }
+  #score-val { font-size: 30px; font-weight: 800; line-height: 1; color: #fff; }
+  #combo-val { display: inline-block; font-size: 16px; font-weight: 800; color: #9be7ff;
+    border: 1px solid rgba(155,231,255,0.6); border-radius: 6px; padding: 2px 8px; margin-top: 5px; }
+  #combo-val.hot, .hot #combo-val { color: #ffd76a; border-color: #ffd76a; background: rgba(255,215,106,0.15); }
+  #delivered-line { font-size: 13px; font-weight: 700; margin-top: 5px; }
+  #fuel-box { margin-top: 8px; }
+  #fuel-val { font-size: 22px; font-weight: 800; color: #ffd76a; }
+  #fuel-val.warn { color: #ff9a3d; text-shadow: 0 0 14px rgba(255, 154, 61, 0.9); }
+  .bar { height: 9px; background: rgba(255,255,255,0.18); border-radius: 5px; overflow: hidden; margin-top: 3px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #37d67a, #ffd76a); border-radius: 5px; }
+  .bar > div.low { background: linear-gradient(90deg, #ff5a4e, #ff9a3d); }
+
+  #instruments { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; }
+  .inst { padding: 8px 12px; min-width: 82px; text-align: center; }
+  .inst b { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
+  .inst span { font-size: 10px; letter-spacing: 0.14em; color: #bfe9ff; }
+
+  #compass { position: absolute; left: 50%; bottom: 88px; transform: translateX(-50%);
+    width: 400px; padding: 7px 10px; text-align: center; overflow: hidden; white-space: nowrap; }
+  #compass-tape span { display: inline-block; width: 40px; font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.65); }
+  #compass-tape span.now { color: #ffd76a; font-size: 15px; }
+  #compass-tape .mark { position: absolute; top: -19px; width: auto; font-size: 11px; font-weight: 800;
+    color: #7df3ff; background: rgba(8,32,48,0.75); border-radius: 5px; padding: 1px 6px; transform: translateX(-50%); }
+  #compass-tape .light-mark { color: #ffd76a; }
+
+  #status-box { position: absolute; right: 12px; bottom: 12px; padding: 9px 13px; text-align: right; min-width: 170px; }
+  #status-box .row { font-size: 13px; font-weight: 700; }
+  #pilot-row.ap-on { color: #ffd76a; text-shadow: 0 0 12px rgba(255, 215, 106, 0.8); }
+  #autopilot-toggle { pointer-events: auto; cursor: pointer; margin-top: 7px; background: rgba(255,255,255,0.10);
+    color: #fff; border: 1px solid rgba(255,255,255,0.4); border-radius: 7px; padding: 5px 10px;
+    font-size: 12px; font-weight: 800; }
+  #autopilot-toggle:hover { border-color: #ffd76a; color: #ffd76a; }
+  #hints { margin-top: 6px; font-size: 11px; line-height: 1.5; color: #cfeeff; opacity: 0.9; }
+
+  #popups { position: absolute; left: 50%; top: 24%; transform: translateX(-50%) scale(0.9);
+    text-align: center; opacity: 0; transition: opacity 0.15s, transform 0.15s; }
+  #popups.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  .pop-main { font-size: 52px; font-weight: 900; letter-spacing: 0.03em; color: #fff;
+    text-shadow: 0 3px 0 rgba(8,32,48,0.7), 0 0 28px rgba(125,243,255,0.65); }
+  .pop.great .pop-main { color: #ffd76a; text-shadow: 0 3px 0 rgba(8,32,48,0.7), 0 0 30px rgba(255,215,106,0.8); }
+  .pop.warn .pop-main { color: #ff8a7a; }
+  .pop-sub { font-size: 17px; font-weight: 700; color: #eaf7ff; text-shadow: 0 2px 6px rgba(0,0,0,0.6); margin-top: 2px; }
+
+  /* ---- Title screen over the live flyover ---- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; pointer-events: auto; }
+  #title-screen { justify-content: flex-start; padding-top: 4vh;
+    background: linear-gradient(180deg, rgba(8,40,60,0.42) 0%, rgba(8,40,60,0.06) 34%, rgba(8,40,60,0.10) 100%); }
+  #title-screen.cover-mode { padding-top: 2vh; }
+  #title-screen.cover-mode .route-grid, #title-screen.cover-mode .controls-grid,
+  #title-screen.cover-mode .title-foot { display: none; }
+  .title-kicker { font-size: 15px; font-weight: 800; letter-spacing: 0.42em; color: #9be7ff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.55); }
+  h1.title { font-size: 84px; font-weight: 900; letter-spacing: 0.08em; line-height: 0.95; color: #fff;
+    text-shadow: 0 4px 0 rgba(20,80,110,0.85), 0 8px 34px rgba(0,0,0,0.5); }
+  .title-sub { font-size: 21px; font-weight: 700; color: #ffe9a8; text-shadow: 0 2px 8px rgba(0,0,0,0.6); margin-top: 2px; }
+  .title-tag { font-size: 14px; font-weight: 600; color: #eaf7ff; text-shadow: 0 2px 6px rgba(0,0,0,0.6); margin-top: 8px; }
+  .title-pilot { font-size: 14px; font-weight: 700; color: #ffd76a; text-shadow: 0 2px 6px rgba(0,0,0,0.6); margin-top: 5px; }
+  .route-grid { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; justify-content: center; padding: 0 16px; }
+  .route-card { pointer-events: auto; cursor: pointer; width: 196px; text-align: left; color: #fff;
+    background: rgba(8,32,48,0.72); border: 2px solid rgba(255,255,255,0.25); border-radius: 12px; padding: 12px 13px; }
+  .route-card:hover { border-color: #ffd76a; }
+  .route-card.sel { border-color: #ffd76a; background: rgba(60,50,8,0.72); }
+  .route-card b { display: block; font-size: 16px; }
+  .route-card span { display: block; font-size: 12px; color: #bfe9ff; margin-top: 3px; line-height: 1.4; min-height: 32px; }
+  .route-card i { display: block; font-size: 11px; color: #ffd76a; font-style: normal; margin-top: 5px; }
+  .controls-grid { margin-top: 20px; background: rgba(8,32,48,0.6); border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 12px; padding: 12px 18px; font-size: 13.5px; line-height: 1.85; color: #eaf7ff; }
+  .controls-grid b { color: #ffd76a; }
+  .start-hint { margin-top: 18px; font-size: 19px; font-weight: 800; color: #fff;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.7); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+  .title-foot { margin-top: 12px; font-size: 12px; color: #cfeeff; opacity: 0.85; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+  .title-btns { margin-top: 10px; display: flex; gap: 8px; }
+  .title-btns button { pointer-events: auto; cursor: pointer; background: rgba(8,32,48,0.7); color: #fff;
+    border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; padding: 7px 13px; font-size: 13px; font-weight: 700; }
+
+  /* ---- Summary screen ---- */
+  #summary-screen { justify-content: center; background: rgba(8, 32, 48, 0.45); }
+  .summary-card { background: rgba(8, 32, 48, 0.97); border: 2px solid rgba(255,215,106,0.55); border-radius: 18px;
+    padding: 26px 34px; text-align: center; color: #fff; min-width: 560px; box-shadow: 0 12px 50px rgba(0,0,0,0.5); }
+  #summary-title { font-size: 30px; font-weight: 900; letter-spacing: 0.08em; }
+  .rank { font-size: 92px; font-weight: 900; line-height: 1; color: #ffd76a;
+    text-shadow: 0 4px 0 rgba(0,0,0,0.4), 0 0 34px rgba(255,215,106,0.55); }
+  .rank-A { color: #9be7ff; } .rank-B { color: #8dff9e; } .rank-C { color: #e8e8e8; }
+  .rank-fail { color: #ff8a7a; }
+  #summary-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px; text-align: left; margin-top: 16px; }
+  #summary-stats label { display: block; font-size: 10px; letter-spacing: 0.14em; color: #bfe9ff; }
+  #summary-stats b { font-size: 17px; }
+  .summary-foot { margin-top: 18px; font-size: 15px; font-weight: 700; color: #ffe9a8; }
+  .summary-foot span { color: #fff; }
+
+  #pause-screen { justify-content: center; background: rgba(8, 32, 48, 0.5); }
+  #pause-screen .summary-card { min-width: 0; }
+
+  /* ---- Touch controls (shown on coarse pointers) ---- */
+  #touch-ui { display: none; }
+  @media (pointer: coarse) { #touch-ui { display: block; } #hints { display: none; } }
+  #joy-zone { position: fixed; left: 18px; bottom: 86px; width: 124px; height: 124px; border-radius: 50%;
+    background: rgba(8,32,48,0.4); border: 2px solid rgba(255,255,255,0.4); z-index: 6; pointer-events: auto; }
+  #joy-stick { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%;
+    background: rgba(255,255,255,0.75); transform: translate(-50%, -50%); }
+  .touch-btn { position: fixed; z-index: 6; pointer-events: auto; width: 66px; height: 66px; border-radius: 50%;
+    background: rgba(8,32,48,0.55); border: 2px solid rgba(255,255,255,0.5); color: #fff;
+    font-weight: 800; font-size: 12px; }
+  #btn-boost { right: 20px; bottom: 168px; } #btn-brake { right: 100px; bottom: 96px; } #btn-drop { right: 20px; bottom: 88px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="route-strip" class="chip">
+    <div id="route-name">ROUTE: Turquoise Shallows</div>
+    <div id="route-next">NEXT: Gate 1/8 · 0.1 km · ETA 0:02</div>
+    <div id="deliveries"></div>
+  </div>
+  <div id="score-box" class="chip">
+    <div class="label">SCORE</div>
+    <div id="score-val">0</div>
+    <div><span id="combo-val">x1</span></div>
+    <div id="delivered-line">DELIVERED <span id="delivered-val">0/2</span></div>
+    <div id="fuel-box">
+      <div class="label">FUEL <span id="fuel-val">100%</span></div>
+      <div class="bar"><div id="fuel-bar" style="width:100%"></div></div>
+    </div>
+  </div>
+  <div id="instruments">
+    <div class="inst chip"><span>ALT m</span><b id="alt-val">148</b></div>
+    <div class="inst chip"><span>SPD km/h</span><b id="spd-val">209</b></div>
+    <div class="inst chip"><span>HDG</span><b id="hdg-val">000</b></div>
+    <div class="inst chip"><span>V/S m/s</span><b id="vs-val">+0.0</b></div>
+    <div class="inst chip"><span>THR</span><b id="thr-val">72%</b></div>
+  </div>
+  <div id="compass" class="chip"><div id="compass-tape"></div></div>
+  <div id="status-box" class="chip">
+    <div class="row" id="pilot-row">PILOT: <span id="pilot-val">MANUAL</span></div>
+    <div class="row">HULL <span id="integ-val">100%</span></div>
+    <div class="bar"><div id="integ-bar" style="width:100%"></div></div>
+    <button id="autopilot-toggle">Autopilot: OFF (P)</button>
+    <div id="hints">W/S pitch · A/D bank · Shift brake<br>Space boost · E drop mail · R restart<br>P autopilot · Esc pause · I invert pitch</div>
+  </div>
+  <div id="popups"></div>
+</div>
+
+<div id="touch-ui">
+  <div id="joy-zone"><div id="joy-stick"></div></div>
+  <button class="touch-btn" id="btn-boost">BOOST</button>
+  <button class="touch-btn" id="btn-brake">BRAKE</button>
+  <button class="touch-btn" id="btn-drop">DROP</button>
+</div>
+
+<div id="title-screen" class="overlay">
+  <div class="title-kicker">CLOUDPOST OF THE SUNLIT ISLES</div>
+  <h1 class="title">SOLVANE</h1>
+  <div class="title-sub">Air-mail courier of the floating isles</div>
+  <div class="title-tag">Thread the slipstream gates · SKIM! the cloud sea · Drop the mail true — fuel is life.</div>
+  <div class="title-pilot">Flown by Wren “Skylark” Solvane — courier-pilot of the Sunlit Isles</div>
+  <div class="route-grid" id="route-list"></div>
+  <div class="controls-grid">
+    <b>W/S</b> pitch &nbsp; <b>A/D</b> bank &nbsp; <b>Shift</b> airbrake &nbsp; <b>Space</b> Slipstream Boost<br>
+    <b>Enter / Space</b> take off from the Sky-Dock runway &nbsp;·&nbsp; <b>Land</b> on the terminal deck for +750 CLEAN LANDING (or <b>Enter</b> to complete)<br>
+    <b>E / Enter</b> air-drop mail at the lighthouse &nbsp; <b>R</b> instant restart &nbsp; <b>Wheel / + −</b> throttle &nbsp; <b>I</b> invert pitch<br>
+    <b>P</b> courier autopilot (levels wings, flies the next gate) &nbsp;·&nbsp; <b>Esc</b> pause<br>
+    Mouse steer: hold + drag &nbsp;·&nbsp; Touch: left stick + buttons &nbsp;·&nbsp; <b>M</b> mute (button below)
+  </div>
+  <div class="start-hint">PRESS ENTER OR CLICK TO FLY</div>
+  <div class="title-btns">
+    <button id="invert-toggle">Invert pitch: OFF</button>
+    <button id="mute-toggle">Sound: ON</button>
+  </div>
+  <div class="title-foot">A complete flight game — 4 routes + Endless Gale · fuel, gates, SKIM!, air-drops, ranks S/A/B/C · best rank: <span id="best-rank">—</span></div>
+</div>
+
+<div id="summary-screen" class="overlay hidden">
+  <div class="summary-card">
+    <div id="summary-title">ROUTE COMPLETE</div>
+    <div id="summary-rank" class="rank rank-S">S</div>
+    <div id="summary-stats"></div>
+    <div class="summary-foot">Press <span>R</span> to fly again · <span>Esc</span> for routes</div>
+  </div>
+</div>
+
+<div id="pause-screen" class="overlay hidden">
+  <div class="summary-card">
+    <div id="summary-title">PAUSED</div>
+    <div class="summary-foot">Press <span>Esc</span> to keep flying</div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
